@@ -1,5 +1,10 @@
 // Calories — a simple, free calorie tracker. All data stays in this browser (localStorage).
 {
+// Refuse to run inside another site's frame (stops clickjacking tricks).
+if (window.top !== window.self) {
+  document.body.textContent = 'Open this app directly, not inside another page.';
+  throw new Error('framed');
+}
 const $ = id => document.getElementById(id);
 const KEY = 'kcal.v1';
 const OFF = 'https://world.openfoodfacts.org';
@@ -9,9 +14,54 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const dkey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const num = v => { const x = parseFloat(v); return isFinite(x) && x >= 0 ? x : 0; };
 
+// ---------- validation ----------
+// Everything from storage, backups and the food database passes through these,
+// so bad or hostile data can't crash the app, fill storage or skew totals.
+const MAX_FOODS = 5000, MAX_DAYS = 3660, MAX_ITEMS = 300;
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const str = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
+const clamp = (v, max) => Math.min(num(v), max);
+const ID = /^[a-z0-9]{1,40}$/i, DAY = /^\d{4}-\d{2}-\d{2}$/, CODE = /^\d{6,14}$/;
+const validCode = v => { const c = String(v ?? ''); return CODE.test(c) ? c : undefined; };
+function cleanFood(f, id) {
+  if (!isObj(f)) return null;
+  const base = f.base === '100g' ? '100g' : 'serving';
+  const out = { id, name: str(f.name, 120) || 'Food', brand: str(f.brand, 80), base,
+    serving_g: clamp(f.serving_g, 5000) || null,
+    kcal: clamp(f.kcal, base === '100g' ? 1000 : 20000), p: clamp(f.p, 5000), c: clamp(f.c, 5000), f: clamp(f.f, 5000),
+    last: clamp(f.last, 1e14), uses: Math.floor(clamp(f.uses, 1e7)) };
+  const code = validCode(f.code); if (code) out.code = code;
+  if (f.lastUnit === 'g' || f.lastUnit === 'serving') { out.lastUnit = f.lastUnit; out.lastQty = clamp(f.lastQty, 100000); }
+  return out;
+}
+function cleanEntry(e) {
+  if (!isObj(e) || !ID.test(String(e.id))) return null;
+  const out = { id: String(e.id), name: str(e.name, 120) || 'Food', amt: str(e.amt, 40),
+    kcal: clamp(e.kcal, 50000), p: clamp(e.p, 5000), c: clamp(e.c, 5000), f: clamp(e.f, 5000), t: clamp(e.t, 1e14) };
+  if (ID.test(String(e.foodId))) out.foodId = String(e.foodId);
+  return out;
+}
+function cleanState(d) {
+  const out = { goal: 2000, foods: {}, days: {}, lastBackup: 0 };
+  if (!isObj(d)) return out;
+  const g = num(d.goal); if (g >= 500 && g <= 20000) out.goal = Math.round(g);
+  out.lastBackup = clamp(d.lastBackup, 1e14);
+  if (isObj(d.foods)) for (const k of Object.keys(d.foods).slice(0, MAX_FOODS)) {
+    if (!ID.test(k)) continue;
+    const f = cleanFood(d.foods[k], k); if (f) out.foods[k] = f;
+  }
+  if (isObj(d.days)) for (const k of Object.keys(d.days).slice(-MAX_DAYS)) {
+    if (!DAY.test(k) || !Array.isArray(d.days[k])) continue;
+    const items = d.days[k].slice(0, MAX_ITEMS).map(cleanEntry).filter(Boolean);
+    if (items.length) out.days[k] = items;
+  }
+  return out;
+}
+
 // ---------- state ----------
-let S = { goal: 2000, foods: {}, days: {}, lastBackup: 0 };
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) S = Object.assign(S, s); } catch (e) {}
+let S = cleanState(null);
+try { const raw = localStorage.getItem(KEY); if (raw) S = cleanState(JSON.parse(raw)); } catch (e) {}
 let cur = new Date();
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -140,12 +190,12 @@ $('aUnit').addEventListener('change', () => { $('aQty').value = $('aUnit').value
 $('aClose').onclick = () => close('amtSheet');
 $('aEdit').onclick = () => { close('amtSheet'); openFood(af); };
 $('aAdd').onclick = () => {
-  const k = factor(), f = af, q = num($('aQty').value), u = $('aUnit').value;
+  const k = factor(), f = af, q = clamp($('aQty').value, 100000), u = $('aUnit').value;
   if (!q) { $('aQty').focus(); return; }
   f.last = Date.now(); f.lastQty = q; f.lastUnit = u; f.uses = (f.uses || 0) + 1;
   S.foods[f.id] = f;
-  addEntry({ id: uid(), foodId: f.id, name: f.name, amt: u === 'g' ? r1(q) + ' g' : r1(q) + (q === 1 ? ' serving' : ' servings'),
-    kcal: f.kcal * k, p: (f.p || 0) * k, c: (f.c || 0) * k, f: (f.f || 0) * k, t: Date.now() });
+  addEntry(cleanEntry({ id: uid(), foodId: f.id, name: f.name, amt: u === 'g' ? r1(q) + ' g' : r1(q) + (q === 1 ? ' serving' : ' servings'),
+    kcal: f.kcal * k, p: (f.p || 0) * k, c: (f.c || 0) * k, f: (f.f || 0) * k, t: Date.now() }));
   close('amtSheet');
 };
 
@@ -177,7 +227,7 @@ function searchFoods() {
   list.forEach(f => ul.append(resultRow(f, () => { close('foodSheet'); openAmount(f); }, f.brand)));
   online.forEach(f => ul.append(resultRow(f, () => {
     const saved = Object.values(S.foods).find(x => x.code && x.code === f.code);
-    const food = saved || Object.assign({ id: uid() }, f);
+    const food = saved || f;
     S.foods[food.id] = food; save();
     close('foodSheet'); openAmount(food);
   }, [f.brand, 'Open Food Facts'].filter(Boolean).join(' · '))));
@@ -194,7 +244,7 @@ async function onlineSearch() {
     const url = OFF + '/cgi/search.pl?search_simple=1&action=process&json=1&page_size=25&search_terms=' + encodeURIComponent(q) +
       '&fields=code,product_name,brands,nutriments,serving_quantity';
     const j = await getJSON(url, 15000);
-    online = (j.products || []).map(offToFood).filter(Boolean);
+    online = (isObj(j) && Array.isArray(j.products) ? j.products.slice(0, 25) : []).map(offToFood).filter(Boolean);
     $('sMsg').textContent = online.length ? '' : 'No matches online. Enter it below instead.';
   } catch (e) {
     online = [];
@@ -207,8 +257,9 @@ $('fClose').onclick = () => close('foodSheet');
 $('fSave').onclick = () => {
   const kcal = num($('fKcal').value), name = $('fName').value.trim();
   if (!$('fKcal').value) { $('fMsg').textContent = 'Enter the calories.'; $('fMsg').className = 'msg err'; $('fKcal').focus(); return; }
-  const f = Object.assign({}, ef || {}, { id: ef?.id || uid(), name: name || 'Quick add', base: $('fBase').value,
-    serving_g: num($('fServ').value) || null, kcal, p: num($('fP').value), c: num($('fC').value), f: num($('fF').value) });
+  const id = ef?.id || uid();
+  const f = cleanFood(Object.assign({}, ef || {}, { name: name || 'Quick add', base: $('fBase').value,
+    serving_g: $('fServ').value, kcal, p: $('fP').value, c: $('fC').value, f: $('fF').value }), id);
   close('foodSheet');
   if (name) { S.foods[f.id] = f; save(); }
   openAmount(f);
@@ -217,7 +268,7 @@ $('fSave').onclick = () => {
 // ---------- goal ----------
 $('goalBtn').onclick = () => { $('gIn').value = S.goal; open('goalSheet'); };
 $('gClose').onclick = () => close('goalSheet');
-$('gSave').onclick = () => { const g = num($('gIn').value); if (g >= 500) { S.goal = Math.round(g); save(); render(); } close('goalSheet'); };
+$('gSave').onclick = () => { const g = num($('gIn').value); if (g >= 500 && g <= 20000) { S.goal = Math.round(g); save(); render(); } close('goalSheet'); };
 
 // ---------- days ----------
 $('prev').onclick = () => { cur.setDate(cur.getDate() - 1); render(); };
@@ -237,19 +288,19 @@ async function getJSON(url, ms) {
   finally { clearTimeout(tm); }
 }
 function offToFood(p) {
-  const n = p && p.nutriments;
-  if (!n) return null;
+  const n = isObj(p) && p.nutriments;
+  if (!isObj(n)) return null;
   let kcal = n['energy-kcal_100g'];
-  if (kcal == null && n['energy_100g'] != null) kcal = n['energy_100g'] / 4.184; // kJ → kcal
-  if (kcal == null) return null;
-  return { code: p.code, name: (p.product_name || '').trim() || 'Product ' + p.code, brand: (p.brands || '').split(',')[0].trim(),
-    base: '100g', serving_g: num(p.serving_quantity) || null, kcal: num(kcal), p: num(n.proteins_100g), c: num(n.carbohydrates_100g), f: num(n.fat_100g) };
+  if ((kcal == null || kcal === '') && n['energy_100g'] != null) kcal = num(n['energy_100g']) / 4.184; // kJ → kcal
+  if (kcal == null || kcal === '' || !isFinite(parseFloat(kcal))) return null;
+  const code = validCode(p.code);
+  return cleanFood({ code, name: str(p.product_name, 120) || 'Product ' + (code || ''), brand: str(p.brands, 400).split(',')[0],
+    base: '100g', serving_g: p.serving_quantity, kcal, p: n.proteins_100g, c: n.carbohydrates_100g, f: n.fat_100g }, uid());
 }
 async function offLookup(code) {
   const j = await getJSON(OFF + '/api/v2/product/' + encodeURIComponent(code) + '.json?fields=code,product_name,brands,nutriments,serving_quantity', 10000);
-  if (j.status !== 1 || !j.product) return null;
-  j.product.code = j.product.code || code;
-  return offToFood(j.product);
+  if (!isObj(j) || j.status !== 1 || !isObj(j.product)) return null;
+  return offToFood(Object.assign({}, j.product, { code }));
 }
 
 // ---------- scanning ----------
@@ -267,6 +318,7 @@ function scanMsg(t, err) { $('scanMsg').textContent = t; $('scanMsg').className 
 $('scanBtn').onclick = async () => {
   $('codeIn').value = ''; $('camBox').hidden = false;
   scanMsg('Starting camera…'); open('scanSheet');
+  stopCam();
   const r = getReader();
   if (!r) { $('camBox').hidden = true; scanMsg('The scanner couldn’t load. Type the barcode number below.', true); return; }
   if (!navigator.mediaDevices?.getUserMedia) { camFail(); return; }
@@ -311,11 +363,13 @@ $('photoIn').onchange = async e => {
 };
 $('codeGo').onclick = () => {
   const c = $('codeIn').value.replace(/\D/g, '');
-  if (c.length >= 6) { stopCam(); found(c); } else scanMsg('Enter the full number under the barcode.', true);
+  if (validCode(c)) { stopCam(); found(c); } else scanMsg('Enter the full 8–13 digit number under the barcode.', true);
 };
 $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeGo').click(); });
 
-async function found(code) {
+async function found(raw) {
+  const code = validCode(String(raw ?? '').trim());
+  if (!code) { scanMsg('That isn’t a food barcode. Scan the barcode on the packet, or type its number.', true); $('camBox').hidden = true; return; }
   const known = Object.values(S.foods).find(f => f.code === code);
   if (known) { close('scanSheet'); openAmount(known); return; }
   $('camBox').hidden = true;
@@ -324,9 +378,8 @@ async function found(code) {
   try { p = await offLookup(code); } catch (e) { failed = true; }
   close('scanSheet');
   if (p) {
-    const f = Object.assign({ id: uid() }, p, { code });
-    S.foods[f.id] = f; save();
-    openAmount(f);
+    S.foods[p.id] = p; save();
+    openAmount(p);
   } else {
     openFood({ code, base: '100g', name: '' }, failed
       ? 'Couldn’t reach the food database (offline?). Enter it from the label — it’ll be remembered for barcode ' + code + '.'
@@ -371,24 +424,26 @@ $('importIn').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
   try {
+    if (file.size > 10 * 1024 * 1024) throw 0;
     const j = JSON.parse(await file.text());
-    const d = j.data || j;
-    if (!d || typeof d.days !== 'object' || typeof d.foods !== 'object') throw 0;
-    pending = d;
-    const nd = Object.keys(d.days).filter(k => d.days[k]?.length).length;
-    $('restoreTxt').textContent = 'This backup has ' + nd + ' day' + (nd === 1 ? '' : 's') + ' of logs and ' + Object.keys(d.foods).length + ' saved foods. Merge keeps everything on this phone and adds what’s missing; Replace swaps it all for the backup.';
+    const d = isObj(j) && isObj(j.data) ? j.data : j;
+    if (!isObj(d) || !isObj(d.days) || !isObj(d.foods)) throw 0;
+    pending = cleanState(d);
+    const nd = Object.keys(pending.days).length;
+    $('restoreTxt').textContent = 'This backup has ' + nd + ' day' + (nd === 1 ? '' : 's') + ' of logs and ' + Object.keys(pending.foods).length + ' saved foods. Merge keeps everything on this phone and adds what’s missing; Replace swaps it all for the backup.';
     open('restoreSheet');
   } catch (err) { toast('That file isn’t a Calories backup.'); }
 };
 $('rClose').onclick = () => { pending = null; close('restoreSheet'); };
-$('rReplace').onclick = () => { if (!pending) return; S = Object.assign({ goal: 2000, foods: {}, days: {}, lastBackup: S.lastBackup }, pending); done(); };
+$('rReplace').onclick = () => { if (!pending) return; const lb = S.lastBackup; S = pending; S.lastBackup = lb; done(); };
 $('rMerge').onclick = () => {
   if (!pending) return;
-  for (const id in pending.foods) if (!S.foods[id]) S.foods[id] = pending.foods[id];
-  for (const k in pending.days) {
-    const mine = S.days[k] || [], ids = new Set(mine.map(x => x.id));
-    S.days[k] = mine.concat((pending.days[k] || []).filter(x => !ids.has(x.id)));
+  for (const id of Object.keys(pending.foods)) if (!own(S.foods, id)) S.foods[id] = pending.foods[id];
+  for (const k of Object.keys(pending.days)) {
+    const mine = own(S.days, k) ? S.days[k] : [], ids = new Set(mine.map(x => x.id));
+    S.days[k] = mine.concat(pending.days[k].filter(x => !ids.has(x.id))).slice(0, MAX_ITEMS);
   }
+  S = cleanState(S);
   done();
 };
 function done() { pending = null; save(); close('restoreSheet'); render(); toast('Backup restored'); }

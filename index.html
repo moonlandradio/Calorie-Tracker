@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src blob: mediastream:; connect-src 'self' https://world.openfoodfacts.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Calories</title>
 <meta name="description" content="A simple, free, ad-free calorie tracker with a barcode scanner.">
@@ -133,6 +135,7 @@ ul{list-style:none;margin:0;padding:0}
     <p id="backupTxt" style="margin-top:0">Your log is stored only on this phone. Save a backup now and then (to Files or iCloud Drive).</p>
     <button id="exportBtn">Save backup</button><button id="importBtn">Restore backup</button>
     <input type="file" id="importIn" accept="application/json,.json" hidden>
+    <p>Privacy: nothing you log leaves this phone. Barcodes you scan and words you search for are sent to Open Food Facts to look them up.</p>
     <p>Free and ad-free. Food data from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (open database, ODbL). Barcode scanning by ZXing.</p>
   </div>
 </main>
@@ -147,7 +150,7 @@ ul{list-style:none;margin:0;padding:0}
     <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
   </div>
   <div class="row">
-    <label>Or type the barcode number<input id="codeIn" inputmode="numeric" autocomplete="off" placeholder="e.g. 5000159484695"></label>
+    <label>Or type the barcode number<input id="codeIn" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="e.g. 5000159484695"></label>
     <button id="codeGo" style="flex:0 0 auto">Look up</button>
   </div>
   <div class="btns"><button id="scanClose">Cancel</button></div>
@@ -173,7 +176,7 @@ ul{list-style:none;margin:0;padding:0}
   <h2 id="fTitle">Add food</h2>
   <div id="searchBox">
     <div class="row" style="margin-top:0">
-      <input id="fSearch" type="search" placeholder="Search foods" autocomplete="off" enterkeyhint="search">
+      <input id="fSearch" type="search" maxlength="100" placeholder="Search foods" autocomplete="off" enterkeyhint="search">
       <button id="fOnline" style="flex:0 0 auto">Online</button>
     </div>
     <ul class="results" id="fResults"></ul>
@@ -181,7 +184,7 @@ ul{list-style:none;margin:0;padding:0}
     <h2 style="font-size:17px;margin-top:20px">New food or quick calories</h2>
   </div>
   <p class="msg" id="fMsg"></p>
-  <label style="margin-top:12px">Name<input id="fName" autocomplete="off" placeholder="e.g. Banana"></label>
+  <label style="margin-top:12px">Name<input id="fName" maxlength="120" autocomplete="off" placeholder="e.g. Banana"></label>
   <div class="row">
     <label>Values are per<select id="fBase"><option value="serving">1 serving</option><option value="100g">100 g / ml</option></select></label>
     <label>Serving size (g)<input id="fServ" type="number" inputmode="decimal" min="0" step="any" placeholder="optional"></label>
@@ -201,7 +204,7 @@ ul{list-style:none;margin:0;padding:0}
 <!-- Goal -->
 <div class="veil" id="goalSheet"><div class="sheet" role="dialog" aria-label="Daily goal">
   <h2>Daily calorie goal</h2>
-  <label>Calories per day<input id="gIn" type="number" inputmode="numeric" min="500" step="10"></label>
+  <label>Calories per day<input id="gIn" type="number" inputmode="numeric" min="500" max="20000" step="10"></label>
   <div class="btns"><button id="gClose">Cancel</button><button class="pri" id="gSave">Save</button></div>
 </div></div>
 
