@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calories</title>
+<meta name="description" content="A simple, free, ad-free calorie tracker with a barcode scanner.">
+<meta name="theme-color" content="#ff4d1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Calories">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#141414;--mute:#666;--line:#e6e6e6;--card:#f2f2f2;--acc:#ff4d1c;--hero:#ff4d1c;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#141414;--ink:#f3f3f3;--mute:#a5a5a5;--line:#2c2c2c;--card:#222;--hero:#d8380f}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow-x:clip;overscroll-behavior-y:none}
+.num,h1,h2,.kc,.total,.macros b{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:0 16px;background:var(--card);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:active{opacity:.75}
+input,select{min-height:44px;font-size:16px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);width:100%;-webkit-appearance:none;appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px}
+label{display:block;font-size:14px;color:var(--mute);font-weight:500}
+label input,label select{margin-top:4px;color:var(--ink)}
+.wrap{max-width:600px;margin:0 auto;padding:0 16px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+header{background:var(--hero);color:#fff;padding:calc(10px + var(--st)) 0 22px}
+.top{display:flex;align-items:center;gap:8px}
+.top h1{font-size:18px;margin:0;flex:1;text-align:center;font-weight:600}
+.top button{background:rgba(255,255,255,.18);color:#fff;min-width:44px;padding:0 12px}
+.top button:disabled{opacity:.35}
+.big{display:flex;align-items:baseline;gap:10px;margin:16px 0 4px;flex-wrap:wrap}
+.big .num{font-size:clamp(56px,17vw,84px);line-height:1;font-weight:800;letter-spacing:-.03em}
+.big span{font-size:18px;opacity:.9}
+.bar{height:14px;border-radius:7px;background:rgba(0,0,0,.22);overflow:hidden;margin:12px 0 8px}
+.bar i{display:block;height:100%;background:#fff;border-radius:7px;transition:width .4s}
+.sub{display:flex;justify-content:space-between;font-size:14px;opacity:.95;gap:8px;flex-wrap:wrap}
+.macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.macros div{background:rgba(255,255,255,.16);border-radius:12px;padding:8px 10px;font-size:13px}
+.macros b{display:block;font-weight:800;font-size:20px}
+.actions{display:grid;grid-template-columns:2fr 1fr;gap:10px;margin:18px 0}
+.scan{background:var(--acc);color:#fff;font-size:18px;min-height:64px;display:flex;align-items:center;justify-content:center;gap:10px}
+.scan svg{width:28px;height:28px}
+.add{min-height:64px;font-size:16px}
+h2{font-size:18px;margin:22px 0 10px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;font-weight:500;font-size:14px;text-align:left;line-height:1.25;padding:8px 12px;max-width:180px}
+.chips small{display:block;color:var(--mute)}
+ul{list-style:none;margin:0;padding:0}
+.log li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.log .nm{flex:1}
+.log .nm small{display:block;color:var(--mute);font-size:13px}
+.log .kc{font-weight:800;font-size:18px;white-space:nowrap}
+.log button{background:none;min-width:44px;padding:0;color:var(--mute);font-size:24px}
+.empty{color:var(--mute);padding:18px 0}
+.foot{color:var(--mute);font-size:13px;padding:28px 0 calc(40px + var(--sb))}
+.foot a{color:inherit}
+.foot button{font-size:14px;margin:0 8px 8px 0}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.veil.on{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:600px;max-height:calc(100% - var(--st) - 8px);overflow:auto;-webkit-overflow-scrolling:touch;border-radius:22px 22px 0 0;padding:18px 16px calc(24px + var(--sb))}
+.sheet h2{margin:0 0 12px;font-size:22px}
+.row{display:flex;gap:10px;align-items:end;margin-top:12px}
+.row>*{flex:1}
+.grid4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.btns{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.btns button{flex:1 1 140px}
+.pri{background:var(--acc);color:#fff}
+.cam{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:4/3}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam::after{content:"";position:absolute;left:12%;right:12%;top:36%;bottom:36%;border:3px solid var(--acc);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.msg{font-size:14px;color:var(--mute);margin:10px 0 0;min-height:1.5em}
+.msg.err{color:var(--acc)}
+.prod{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:6px}
+.prod b{display:block;font-size:18px}
+.prod small{color:var(--mute)}
+.total{font-weight:800;font-size:34px;margin-top:14px}
+.total small{font-weight:500;font-size:14px;color:var(--mute)}
+.results li button{width:100%;text-align:left;background:none;border-bottom:1px solid var(--line);border-radius:0;padding:10px 4px;font-weight:500;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.results small{color:var(--mute);white-space:nowrap}
+.results .sub2{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.toast{position:fixed;left:50%;bottom:calc(20px + var(--sb));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 16px;display:none;align-items:center;gap:12px;z-index:20;font-size:15px;max-width:92vw}
+.toast.on{display:flex}
+.toast button{background:none;color:var(--acc);min-height:40px}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-3px;margin-right:6px}
+@keyframes s{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <button id="prev" aria-label="Previous day">‹</button>
+      <h1 id="day">Today</h1>
+      <button id="next" aria-label="Next day">›</button>
+      <button id="goalBtn" aria-label="Daily goal">Goal</button>
+    </div>
+    <div class="big"><b class="num" id="left">2,000</b><span id="leftLbl">calories left</span></div>
+    <div class="bar"><i id="barFill" style="width:0"></i></div>
+    <div class="sub"><span id="eaten">0 eaten</span><span id="goalTxt">Goal 2,000</span></div>
+    <div class="macros">
+      <div>Protein<b id="mp">0g</b></div>
+      <div>Carbs<b id="mc">0g</b></div>
+      <div>Fat<b id="mf">0g</b></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="actions">
+    <button class="scan" id="scanBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>Scan barcode</button>
+    <button class="add" id="addBtn">+ Add food</button>
+  </div>
+
+  <section id="recentSec" hidden>
+    <h2>Quick re-add</h2>
+    <div class="chips" id="recent"></div>
+  </section>
+
+  <h2 id="logTitle">Today's food</h2>
+  <ul class="log" id="log"></ul>
+
+  <div class="foot">
+    <h2 style="font-size:16px;color:var(--ink)">Backup</h2>
+    <p id="backupTxt" style="margin-top:0">Your log is stored only on this phone. Save a backup now and then (to Files or iCloud Drive).</p>
+    <button id="exportBtn">Save backup</button><button id="importBtn">Restore backup</button>
+    <input type="file" id="importIn" accept="application/json,.json" hidden>
+    <p>Free and ad-free. Food data from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (open database, ODbL). Barcode scanning by ZXing.</p>
+  </div>
+</main>
+
+<!-- Scanner -->
+<div class="veil" id="scanSheet"><div class="sheet" role="dialog" aria-label="Scan barcode">
+  <h2>Scan barcode</h2>
+  <div class="cam" id="camBox"><video id="video" playsinline muted autoplay></video></div>
+  <p class="msg" id="scanMsg">Point the camera at the barcode.</p>
+  <div class="btns">
+    <button id="photoBtn">Take a photo of it instead</button>
+    <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+  </div>
+  <div class="row">
+    <label>Or type the barcode number<input id="codeIn" inputmode="numeric" autocomplete="off" placeholder="e.g. 5000159484695"></label>
+    <button id="codeGo" style="flex:0 0 auto">Look up</button>
+  </div>
+  <div class="btns"><button id="scanClose">Cancel</button></div>
+</div></div>
+
+<!-- Confirm amount -->
+<div class="veil" id="amtSheet"><div class="sheet" role="dialog" aria-label="Add food">
+  <div class="prod"><b id="aName"></b><small id="aInfo"></small></div>
+  <div class="row">
+    <label>Amount<input id="aQty" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>Unit<select id="aUnit"></select></label>
+  </div>
+  <div class="total"><span id="aKcal">0</span> kcal <small id="aMac"></small></div>
+  <div class="btns">
+    <button id="aEdit">Edit food</button>
+    <button class="pri" id="aAdd">Add</button>
+  </div>
+  <div class="btns"><button id="aClose">Cancel</button></div>
+</div></div>
+
+<!-- Add / edit food -->
+<div class="veil" id="foodSheet"><div class="sheet" role="dialog" aria-label="Add food">
+  <h2 id="fTitle">Add food</h2>
+  <div id="searchBox">
+    <div class="row" style="margin-top:0">
+      <input id="fSearch" type="search" placeholder="Search foods" autocomplete="off" enterkeyhint="search">
+      <button id="fOnline" style="flex:0 0 auto">Online</button>
+    </div>
+    <ul class="results" id="fResults"></ul>
+    <p class="msg" id="sMsg"></p>
+    <h2 style="font-size:17px;margin-top:20px">New food or quick calories</h2>
+  </div>
+  <p class="msg" id="fMsg"></p>
+  <label style="margin-top:12px">Name<input id="fName" autocomplete="off" placeholder="e.g. Banana"></label>
+  <div class="row">
+    <label>Values are per<select id="fBase"><option value="serving">1 serving</option><option value="100g">100 g / ml</option></select></label>
+    <label>Serving size (g)<input id="fServ" type="number" inputmode="decimal" min="0" step="any" placeholder="optional"></label>
+  </div>
+  <div class="grid4">
+    <label>Calories<input id="fKcal" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>Protein (g)<input id="fP" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>Carbs (g)<input id="fC" type="number" inputmode="decimal" min="0" step="any"></label>
+    <label>Fat (g)<input id="fF" type="number" inputmode="decimal" min="0" step="any"></label>
+  </div>
+  <div class="btns">
+    <button id="fClose">Cancel</button>
+    <button class="pri" id="fSave">Next</button>
+  </div>
+</div></div>
+
+<!-- Goal -->
+<div class="veil" id="goalSheet"><div class="sheet" role="dialog" aria-label="Daily goal">
+  <h2>Daily calorie goal</h2>
+  <label>Calories per day<input id="gIn" type="number" inputmode="numeric" min="500" step="10"></label>
+  <div class="btns"><button id="gClose">Cancel</button><button class="pri" id="gSave">Save</button></div>
+</div></div>
+
+<!-- Restore confirm -->
+<div class="veil" id="restoreSheet"><div class="sheet" role="dialog" aria-label="Restore backup">
+  <h2>Restore backup?</h2>
+  <p id="restoreTxt"></p>
+  <div class="btns"><button id="rMerge">Merge with this phone</button><button class="pri" id="rReplace">Replace everything</button></div>
+  <div class="btns"><button id="rClose">Cancel</button></div>
+</div></div>
+
+<div class="toast" id="toast" role="status"><span id="toastTxt"></span><button id="toastBtn">Undo</button></div>
+
+<script src="zxing.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
